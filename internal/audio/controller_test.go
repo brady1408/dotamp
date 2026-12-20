@@ -2,6 +2,7 @@ package audio
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -237,5 +238,47 @@ func TestControllerRemoveDropsAPrefetchedNext(t *testing.T) {
 	c.mu.Unlock()
 	if nextID != "c" {
 		t.Fatalf("the new next should be c, got %q", nextID)
+	}
+}
+
+// A failing last row must not strand the lanes: the skip feeds the next
+// request instead of stopping with songs waiting (seen 2026-12-20: a bad
+// radio mp3 in the last slot silenced the room with 29 requests queued).
+func TestControllerSkippedLastTrackFeedsALane(t *testing.T) {
+	srv := fixtureServer(t)
+	lib := &fakeLib{url: srv.URL, fails: map[string]int{"b": 2}}
+	out := &fakeOutput{}
+	eng := NewEngine(out, OutRate)
+	defer eng.Close()
+	c := NewController(lib, eng, func(string) {})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go c.Run(ctx)
+
+	if err := c.PlayTracks(ctx, []library.Track{{ID: "a", Title: "A"}, {ID: "b", Title: "B"}}, 0); err != nil {
+		t.Fatal(err)
+	}
+	// u's first song is fed right after a; the second waits in the lane.
+	if _, err := c.Request(ctx, "u", "U", []library.Track{{ID: "c", Title: "C"}, {ID: "d", Title: "D"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(ids(c.Tracks())); got != "[a c b]" {
+		t.Fatalf("queue = %q", got)
+	}
+	// a and c play out, b fails twice at the end of the queue, d must follow.
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		out.p.pull(4410)
+		if cur, has := c.Current(); has && cur.ID == "d" {
+			break
+		}
+		if time.Now().After(deadline) {
+			cur, has := c.Current()
+			t.Fatalf("never reached d; current=%s has=%v queue=%v pending=%v", cur.ID, has, ids(c.Tracks()), c.Pending())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(c.Pending()[0].Tracks) != 0 {
+		t.Fatalf("lane still holds %v", c.Pending()[0].Tracks)
 	}
 }

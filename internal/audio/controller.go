@@ -298,7 +298,23 @@ func (c *Controller) Repeat() (v bool)  { c.withQ(func(q *Queue) { v = q.Repeat 
 func (c *Controller) ToggleShuffle()    { c.withQ(func(q *Queue) { q.Shuffle = !q.Shuffle }) }
 func (c *Controller) ToggleRepeat()     { c.withQ(func(q *Queue) { q.Repeat = !q.Repeat }) }
 
-func (c *Controller) queueNext() (ok bool) { c.withQ(func(q *Queue) { ok = q.Next() }); return }
+// advance moves the cursor to the next row. At the end of the queue it
+// feeds a waiting request first, so a last row that fails or is skipped
+// cannot strand the lanes: with songs waiting the radio never fills, and
+// nothing else would start them.
+func (c *Controller) advance() (ok bool) {
+	c.withQ(func(q *Queue) {
+		if q.Next() {
+			ok = true
+			return
+		}
+		if c.mix.feed(q) {
+			q.Jump(c.mix.fedPos)
+			ok = true
+		}
+	})
+	return
+}
 func (c *Controller) queuePrev() (ok bool) { c.withQ(func(q *Queue) { ok = q.Prev() }); return }
 
 func (c *Controller) open(ctx context.Context, t library.Track) (Source, error) {
@@ -362,7 +378,7 @@ func (c *Controller) start(ctx context.Context) error {
 		}
 		log.Printf("skip %s (%s): %v", t.Title, t.ID, err)
 		c.notify(fmt.Sprintf("Skipped %s: %v", t.Title, err))
-		if !c.queueNext() {
+		if !c.advance() {
 			c.stopped()
 			return err
 		}
@@ -523,7 +539,7 @@ func (c *Controller) discardPrefetch() {
 }
 
 func (c *Controller) Next(ctx context.Context) error {
-	if !c.queueNext() {
+	if !c.advance() {
 		c.stopped()
 		return nil
 	}
@@ -587,7 +603,7 @@ func (c *Controller) Run(ctx context.Context) {
 			if err := c.eng.Err(); err != nil && c.recover(ctx, err) {
 				continue
 			}
-			if !c.queueNext() {
+			if !c.advance() {
 				c.stopped()
 				continue
 			}
