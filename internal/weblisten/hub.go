@@ -28,6 +28,11 @@ var (
 // stream ends (the bot left Discord, or the server stopped).
 type Sub struct{ C chan []byte }
 
+// Bitrate is the page's stream in bits per second. A browser has no voice
+// channel's limit, so it runs above stream.DiscordBitrate; each listener
+// costs this much upload.
+const Bitrate = 256000
+
 // Hub runs one encoder for all listeners, only while someone listens and
 // the bot is in Discord, and fans its packets out. A slow listener drops
 // packets rather than holding the others back.
@@ -123,7 +128,7 @@ func (h *Hub) run(stop chan struct{}) {
 			}
 		}
 	}()
-	err := stream.EncodeLoop(stop, feed, h.room.Rate(), func(p []byte) {
+	err := stream.EncodeLoop(stop, feed, h.room.Rate(), Bitrate, func(p []byte) {
 		h.mu.Lock()
 		defer h.mu.Unlock()
 		for s := range h.subs {

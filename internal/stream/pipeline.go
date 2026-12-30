@@ -10,8 +10,10 @@ import (
 const (
 	opusRate  = 48000
 	frameSize = 960 // samples per channel per 20 ms
-	bitrate   = 128000
 )
+
+// DiscordBitrate is what a voice channel gets, in bits per second.
+const DiscordBitrate = 128000
 
 // Silence is the Opus packet Discord documents for keeping a stream warm
 // while nothing plays.
@@ -26,7 +28,8 @@ type Pipeline struct {
 	pkt []byte
 }
 
-func NewPipeline(inRate int) (*Pipeline, error) {
+// NewPipeline encodes at bitrate bits per second.
+func NewPipeline(inRate, bitrate int) (*Pipeline, error) {
 	enc, err := gopus.NewEncoder(gopus.EncoderConfig{SampleRate: opusRate, Channels: 2, Application: gopus.ApplicationAudio})
 	if err != nil {
 		return nil, err

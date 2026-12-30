@@ -22,7 +22,7 @@ import (
 	"github.com/brady1408/dotamp/internal/weblisten"
 )
 
-// maxListeners caps the web player: 25 × 128 kbps is about 3.2 Mbps of upload.
+// maxListeners caps the web player: 25 × 256 kbps is about 6.4 Mbps of upload.
 const maxListeners = 25
 
 // webRoom shows one room to the web listener.

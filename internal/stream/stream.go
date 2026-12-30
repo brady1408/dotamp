@@ -31,7 +31,7 @@ var ErrSetup = errors.New("stream setup")
 // Run sends the feed as Opus every 20 ms until stop closes (nil) or a
 // write fails (that error).
 func Run(stop <-chan struct{}, udp UDP, o Options) error {
-	pipe, err := NewPipeline(o.Rate)
+	pipe, err := NewPipeline(o.Rate, DiscordBitrate)
 	if err != nil {
 		return fmt.Errorf("%w: %v", ErrSetup, err)
 	}

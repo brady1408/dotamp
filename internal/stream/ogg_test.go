@@ -94,7 +94,7 @@ func TestEncodeLoopEmitsDecodableOpusEvery20ms(t *testing.T) {
 	go feedFor(feed)
 	stop := make(chan struct{})
 	var mu = make(chan []byte, 200)
-	go EncodeLoop(stop, feed, 48000, func(p []byte) {
+	go EncodeLoop(stop, feed, 48000, DiscordBitrate, func(p []byte) {
 		select {
 		case mu <- append([]byte(nil), p...):
 		default:
@@ -120,7 +120,7 @@ func TestEncodeLoopKeepsGoingThroughSilence(t *testing.T) {
 	feed := audio.NewFeed(48000) // nothing is ever written: paused, or between songs
 	stop := make(chan struct{})
 	count := make(chan struct{}, 200)
-	go EncodeLoop(stop, feed, 48000, func([]byte) { count <- struct{}{} })
+	go EncodeLoop(stop, feed, 48000, DiscordBitrate, func([]byte) { count <- struct{}{} })
 	time.Sleep(500 * time.Millisecond)
 	close(stop)
 	if n := len(count); n < 20 {

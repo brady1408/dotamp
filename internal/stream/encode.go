@@ -6,12 +6,12 @@ import (
 	"github.com/brady1408/dotamp/internal/audio"
 )
 
-// EncodeLoop encodes the feed to Opus, one 20 ms packet per slot, paced by
-// the wall clock, and hands each packet to emit. When the feed has no audio
-// (paused, between songs) it encodes silence, so a listener's stream never
-// goes idle. It returns when stop closes.
-func EncodeLoop(stop <-chan struct{}, feed *audio.Feed, rate int, emit func([]byte)) error {
-	pipe, err := NewPipeline(rate)
+// EncodeLoop encodes the feed to Opus at bitrate, one 20 ms packet per
+// slot, paced by the wall clock, and hands each packet to emit. When the
+// feed has no audio (paused, between songs) it encodes silence, so a
+// listener's stream never goes idle. It returns when stop closes.
+func EncodeLoop(stop <-chan struct{}, feed *audio.Feed, rate, bitrate int, emit func([]byte)) error {
+	pipe, err := NewPipeline(rate, bitrate)
 	if err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@ package stream
 
 import (
 	"math"
+	"math/rand"
 	"testing"
 
 	"github.com/thesyncim/gopus"
@@ -23,7 +24,7 @@ func tone(rate int, seconds float64, left bool) []float32 {
 
 func TestPipelineMakesFiftyStereoPacketsPerSecond(t *testing.T) {
 	for _, rate := range []int{44100, 48000} {
-		p, err := NewPipeline(rate)
+		p, err := NewPipeline(rate, DiscordBitrate)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -84,5 +85,40 @@ func TestSpeakerSendsFiveSilenceFramesThenNothing(t *testing.T) {
 	s.Tick(false)
 	if send := s.Tick(false); send != SendSilence {
 		t.Fatal("a new quiet spell gets a fresh silence run")
+	}
+}
+
+// noise is full-band stereo, which an encoder cannot shrink below its target.
+func noise(rate int, seconds float64) []float32 {
+	rng := rand.New(rand.NewSource(1))
+	pcm := make([]float32, 2*int(float64(rate)*seconds))
+	for i := range pcm {
+		pcm[i] = float32(rng.Float64() - 0.5)
+	}
+	return pcm
+}
+
+func TestPipelineBitrateSetsThePacketSize(t *testing.T) {
+	kbps := func(bitrate int) float64 {
+		p, err := NewPipeline(48000, bitrate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Push(noise(48000, 2))
+		pk := p.Packets()[10:] // after the encoder settles
+		dec, _ := gopus.NewDecoder(gopus.DecoderConfig{SampleRate: 48000, Channels: 2})
+		out := make([]float32, 960*2)
+		bytes := 0
+		for _, b := range pk {
+			if n, err := dec.Decode(b, out); err != nil || n != 960 {
+				t.Fatalf("decode at %d: n=%d err=%v", bitrate, n, err)
+			}
+			bytes += len(b)
+		}
+		return float64(bytes) * 8 * 50 / float64(len(pk)) / 1000
+	}
+	discord, web := kbps(DiscordBitrate), kbps(256000)
+	if discord < 110 || discord > 145 || web < 225 || web > 290 {
+		t.Fatalf("discord %.0f kbps, web %.0f kbps", discord, web)
 	}
 }
