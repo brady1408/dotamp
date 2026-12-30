@@ -14,6 +14,7 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/brady1408/dotamp/internal/audio"
+	"github.com/brady1408/dotamp/internal/history"
 	"github.com/brady1408/dotamp/internal/library"
 	"github.com/brady1408/dotamp/internal/radio"
 	"github.com/brady1408/dotamp/internal/requests"
@@ -85,6 +86,7 @@ type webLanes struct {
 	r    *room.Room
 	req  *requests.Core
 	name func(user string) string
+	asks func(user string) map[string]history.Ask // what the room asked for before, for a search by user
 }
 
 func (l webLanes) Mine(user string) []weblisten.Song {
@@ -92,7 +94,7 @@ func (l webLanes) Mine(user string) []weblisten.Song {
 }
 
 func (l webLanes) Search(ctx context.Context, user, q string) []weblisten.Choice {
-	return webChoices(l.req.Complete(ctx, q, l.r.Asks(user)))
+	return webChoices(l.req.Complete(ctx, q, l.asks(user)))
 }
 
 func (l webLanes) Add(ctx context.Context, user, value string) (string, error) {

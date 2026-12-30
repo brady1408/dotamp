@@ -175,7 +175,7 @@ func run(cfgPath string, log *slog.Logger) error {
 	}()
 	if cfg.Web != nil && len(b.rooms) == 1 {
 		for g, r := range b.rooms {
-			lanes := webLanes{r: r, req: b.req, name: b.memberName(g)}
+			lanes := webLanes{r: r, req: b.req, name: b.memberName(g), asks: func(user string) map[string]history.Ask { return b.asks(r, user) }}
 			go serveWeb(ctx, cfg.Web.Listen, r, lanes, sec.web, &b.webServing, log)
 		}
 	}

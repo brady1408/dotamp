@@ -160,8 +160,12 @@ func Score(es []Entry, now time.Time) []Scored {
 }
 
 // Ask is how much people requested one track, each request weighted 0.9
-// per week of age: by the person asking now, and by everyone else.
-type Ask struct{ Mine, Others float64 }
+// per week of age: by the person asking now, and by everyone else. Track
+// is its newest record, enough to queue it without a library search.
+type Ask struct {
+	Mine, Others float64
+	Track        library.Track
+}
 
 // Asks sums the requests per track ID for a search by user. The radio's
 // picks, the DJ's own rows and plays stopped before half the track do not
@@ -183,6 +187,7 @@ func Asks(es []Entry, user string, now time.Time) map[string]Ask {
 		} else {
 			a.Others += w
 		}
+		a.Track = e.Track
 		out[e.Track.ID] = a
 	}
 	return out

@@ -114,4 +114,7 @@ func TestAsksSplitsMineFromOthersAndCountsOnlyRealRequests(t *testing.T) {
 	if b := got["s:b"]; b.Mine != 0 || b.Others < 1.89 || b.Others > 1.91 {
 		t.Fatalf("b = %+v", b)
 	}
+	if got["s:a"].Track.Title != "a" || got["s:b"].Track.ID != "s:b" {
+		t.Fatalf("tracks = %+v", got)
+	}
 }

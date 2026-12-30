@@ -14,6 +14,8 @@ import (
 	"github.com/disgoorg/snowflake/v2"
 
 	"github.com/brady1408/dotamp/internal/audio"
+	"github.com/brady1408/dotamp/internal/history"
+	"github.com/brady1408/dotamp/internal/multi"
 	"github.com/brady1408/dotamp/internal/radio"
 	"github.com/brady1408/dotamp/internal/requests"
 	"github.com/brady1408/dotamp/internal/room"
@@ -274,12 +276,32 @@ func (b *houseBot) onAutocomplete(e *events.AutocompleteInteractionCreate) {
 		if cmd == "remove" {
 			choices = removeChoices(r, user.ID.String(), dj, q)
 		} else {
-			choices = b.req.Complete(context.Background(), q, r.Asks(user.ID.String()))
+			choices = b.req.Complete(context.Background(), q, b.asks(r, user.ID.String()))
 		}
 		if err := e.AutocompleteResult(choices); err != nil {
 			b.log.Warn("autocomplete", "err", err)
 		}
 	}()
+}
+
+// asks is what r's people requested before, for a search by user.
+func (b *houseBot) asks(r *room.Room, user string) map[string]history.Ask {
+	return onServers(r.Asks(user), b.lib.Servers())
+}
+
+// onServers drops the asks whose track lives on a server the bot no
+// longer has: offered from history alone, it could not be queued.
+func onServers(asks map[string]history.Ask, servers []multi.Server) map[string]history.Ask {
+	have := map[string]bool{}
+	for _, s := range servers {
+		have[s.ID] = true
+	}
+	for id, a := range asks {
+		if !have[a.Track.Server] {
+			delete(asks, id)
+		}
+	}
+	return asks
 }
 
 func removeChoices(r *room.Room, user string, dj bool, q string) []discord.AutocompleteChoice {

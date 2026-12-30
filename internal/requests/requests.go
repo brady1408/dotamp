@@ -86,6 +86,7 @@ const (
 	CompleteDeadline = 2500 * time.Millisecond // Discord allows 3 s for autocomplete
 	choiceTTL        = 10 * time.Minute
 	maxChoices       = 25
+	maxAskedExtra    = 10 // asked-before tracks added when the library's hits leave them out
 )
 
 // choice is an autocomplete entry the bot offered, kept so Enter on it can
@@ -127,8 +128,8 @@ func TrackLabel(t library.Track) string {
 
 // Complete answers autocomplete for /play: tracks, then albums, then the
 // playlists whose names contain the query, within Discord's deadline. With
-// asks, tracks asked for before lead and carry a star; nil keeps the
-// library's order.
+// asks, tracks asked for before lead and carry a star, including matching
+// ones the library did not return; nil keeps the library's order.
 func (c *Core) Complete(ctx context.Context, query string, asks map[string]history.Ask) []discord.AutocompleteChoice {
 	ctx, cancel := context.WithTimeout(ctx, CompleteDeadline)
 	defer cancel()
@@ -164,6 +165,7 @@ func (c *Core) Complete(ctx context.Context, query string, asks map[string]histo
 		c.remember(value, label, t)
 		out = append(out, discord.AutocompleteChoiceString{Name: cut(shown, 100), Value: value})
 	}
+	res.Tracks = withAsked(query, res.Tracks, asks)
 	askedFirst(res.Tracks, asks)
 	for i := range res.Tracks {
 		t := res.Tracks[i]
@@ -187,6 +189,67 @@ func (c *Core) Complete(ctx context.Context, query string, asks map[string]histo
 		}
 	}
 	return out
+}
+
+// withAsked appends asked-before tracks the library's hits left out when
+// every word of the query begins a word of their title or artist: a search
+// by artist name returns albums and no tracks. At most maxAskedExtra, the
+// searcher's own first, heaviest first; under three letters adds nothing.
+func withAsked(query string, ts []library.Track, asks map[string]history.Ask) []library.Track {
+	q := tokens(query)
+	if len(asks) == 0 || len(strings.Join(q, "")) < 3 {
+		return ts
+	}
+	have := map[string]bool{}
+	for _, t := range ts {
+		have[t.ID] = true
+	}
+	var extra []history.Ask
+	for id, a := range asks {
+		if !have[id] && a.Track.ID == id && beginsWords(q, tokens(a.Track.Artist+" "+a.Track.Title)) {
+			extra = append(extra, a)
+		}
+	}
+	sort.Slice(extra, func(i, j int) bool {
+		a, b := extra[i], extra[j]
+		switch {
+		case (a.Mine > 0) != (b.Mine > 0):
+			return a.Mine > 0
+		case a.Mine != b.Mine:
+			return a.Mine > b.Mine
+		case a.Others != b.Others:
+			return a.Others > b.Others
+		}
+		return a.Track.ID < b.Track.ID
+	})
+	for _, a := range extra[:min(maxAskedExtra, len(extra))] {
+		ts = append(ts, a.Track)
+	}
+	return ts
+}
+
+// tokens splits s into lowercased runs of letters and digits.
+func tokens(s string) []string {
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127)
+	})
+}
+
+// beginsWords reports whether every word of q begins some word of have.
+func beginsWords(q, have []string) bool {
+	for _, w := range q {
+		found := false
+		for _, h := range have {
+			if strings.HasPrefix(h, w) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
 }
 
 // askedFirst moves the tracks in asks to the front: the searcher's own

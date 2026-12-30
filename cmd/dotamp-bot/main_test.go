@@ -9,6 +9,10 @@ import (
 	"time"
 
 	"github.com/disgoorg/snowflake/v2"
+
+	"github.com/brady1408/dotamp/internal/history"
+	"github.com/brady1408/dotamp/internal/library"
+	"github.com/brady1408/dotamp/internal/multi"
 )
 
 func TestPermissionTable(t *testing.T) {
@@ -175,5 +179,16 @@ func TestWebConfigIsValidated(t *testing.T) {
 		if err := try(c[0], c[1]); err == nil {
 			t.Fatalf("%s: accepted", name)
 		}
+	}
+}
+
+func TestOnServersDropsAsksFromAServerTheBotLost(t *testing.T) {
+	asks := map[string]history.Ask{
+		"p:1":         {Mine: 1, Track: library.Track{ID: "p:1", Server: "p"}},
+		"navidrome:2": {Others: 2, Track: library.Track{ID: "navidrome:2", Server: "navidrome"}},
+	}
+	got := onServers(asks, []multi.Server{{ID: "p"}})
+	if len(got) != 1 || got["p:1"].Mine != 1 {
+		t.Fatalf("asks = %+v", got)
 	}
 }
