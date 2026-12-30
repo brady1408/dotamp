@@ -27,7 +27,10 @@ func (l *fakeLanes) Mine(user string) []Song {
 	return l.songs[user]
 }
 
-func (l *fakeLanes) Search(_ context.Context, q string) []Choice {
+func (l *fakeLanes) Search(_ context.Context, user, q string) []Choice {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.calls = append(l.calls, "search "+user+" "+q)
 	return []Choice{{Label: "♪ " + q, Value: "t:1"}}
 }
 
@@ -117,7 +120,7 @@ func TestSearchAddRemoveTopActAsTheLinkOwner(t *testing.T) {
 	if code, _ := post(t, base+"/top", map[string]any{"k": 1, "id": "s2"}); code != 200 {
 		t.Fatalf("top: %d", code)
 	}
-	want := "add u1 t:1|add u1 t:full|remove u1 s1|remove u1 gone|top u1 s2"
+	want := "search u1 shine|add u1 t:1|add u1 t:full|remove u1 s1|remove u1 gone|top u1 s2"
 	if got := strings.Join(lanes.calls, "|"); got != want {
 		t.Fatalf("calls = %s", got)
 	}

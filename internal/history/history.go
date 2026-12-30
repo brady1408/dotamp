@@ -158,3 +158,32 @@ func Score(es []Entry, now time.Time) []Scored {
 	})
 	return out
 }
+
+// Ask is how much people requested one track, each request weighted 0.9
+// per week of age: by the person asking now, and by everyone else.
+type Ask struct{ Mine, Others float64 }
+
+// Asks sums the requests per track ID for a search by user. The radio's
+// picks, the DJ's own rows and plays stopped before half the track do not
+// count: only a song someone chose and kept is worth offering first.
+func Asks(es []Entry, user string, now time.Time) map[string]Ask {
+	out := map[string]Ask{}
+	for _, e := range es {
+		if e.By == "" || e.By == "radio" {
+			continue
+		}
+		if dur := e.Track.Duration.Seconds(); dur > 0 && e.Played/dur < 0.5 {
+			continue
+		}
+		weeks := now.Sub(e.At).Hours() / (24 * 7)
+		w := math.Pow(0.9, math.Max(weeks, 0))
+		a := out[e.Track.ID]
+		if e.By == user {
+			a.Mine += w
+		} else {
+			a.Others += w
+		}
+		out[e.Track.ID] = a
+	}
+	return out
+}

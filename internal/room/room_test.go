@@ -564,3 +564,21 @@ func (l *lib) askedAbout(id string) bool {
 	defer l.mu.Unlock()
 	return slices.Contains(l.asked, id)
 }
+
+func TestAsksReadsTheRoomsHistoryForTheSearcher(t *testing.T) {
+	now := time.Now()
+	h := newHarnessWith(t, func(dir string) {
+		w := history.NewWriter(dir)
+		song := library.Track{ID: "fav", Title: "Fav", Duration: 240 * time.Second}
+		w.Append("1", history.Entry{At: now.Add(-time.Hour), Played: 240, By: "n1", Name: "Necrious", Track: song})
+		w.Append("1", history.Entry{At: now.Add(-time.Hour), Played: 240, By: radio.RadioBy, Name: radio.RadioBy,
+			Track: library.Track{ID: "junk", Title: "Junk", Duration: 200 * time.Second}})
+	})
+	mine, theirs := h.r.Asks("n1"), h.r.Asks("u2")
+	if len(mine) != 1 || mine["fav"].Mine == 0 || mine["fav"].Others != 0 {
+		t.Fatalf("mine = %+v", mine)
+	}
+	if len(theirs) != 1 || theirs["fav"].Mine != 0 || theirs["fav"].Others == 0 {
+		t.Fatalf("theirs = %+v", theirs)
+	}
+}

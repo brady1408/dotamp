@@ -6,12 +6,14 @@ package requests
 import (
 	"context"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/disgoorg/disgo/discord"
 
+	"github.com/brady1408/dotamp/internal/history"
 	"github.com/brady1408/dotamp/internal/library"
 )
 
@@ -123,9 +125,11 @@ func TrackLabel(t library.Track) string {
 	return t.Title + " · " + t.Artist
 }
 
-// complete answers autocomplete for /play: tracks, then albums, then the
-// playlists whose names contain the query, within Discord's deadline.
-func (c *Core) Complete(ctx context.Context, query string) []discord.AutocompleteChoice {
+// Complete answers autocomplete for /play: tracks, then albums, then the
+// playlists whose names contain the query, within Discord's deadline. With
+// asks, tracks asked for before lead and carry a star; nil keeps the
+// library's order.
+func (c *Core) Complete(ctx context.Context, query string, asks map[string]history.Ask) []discord.AutocompleteChoice {
 	ctx, cancel := context.WithTimeout(ctx, CompleteDeadline)
 	defer cancel()
 	resCh := make(chan library.SearchResult, 1)
@@ -160,9 +164,14 @@ func (c *Core) Complete(ctx context.Context, query string) []discord.Autocomplet
 		c.remember(value, label, t)
 		out = append(out, discord.AutocompleteChoiceString{Name: cut(shown, 100), Value: value})
 	}
+	askedFirst(res.Tracks, asks)
 	for i := range res.Tracks {
 		t := res.Tracks[i]
-		shown := "♪ " + TrackLabel(t)
+		mark := "♪ "
+		if a := asks[t.ID]; a.Mine > 0 || a.Others > 0 {
+			mark = "★ "
+		}
+		shown := mark + TrackLabel(t)
 		if t.Album != "" { // two versions of a song differ by album as often as by artist
 			shown += " — " + t.Album
 		}
@@ -178,6 +187,31 @@ func (c *Core) Complete(ctx context.Context, query string) []discord.Autocomplet
 		}
 	}
 	return out
+}
+
+// askedFirst moves the tracks in asks to the front: the searcher's own
+// requests, then everyone else's, heaviest first. The rest keep their order.
+func askedFirst(ts []library.Track, asks map[string]history.Ask) {
+	if len(asks) == 0 {
+		return
+	}
+	rank := func(t library.Track) (group int, weight float64) {
+		switch a := asks[t.ID]; {
+		case a.Mine > 0:
+			return 0, a.Mine
+		case a.Others > 0:
+			return 1, a.Others
+		}
+		return 2, 0
+	}
+	sort.SliceStable(ts, func(i, j int) bool {
+		gi, wi := rank(ts[i])
+		gj, wj := rank(ts[j])
+		if gi != gj {
+			return gi < gj
+		}
+		return wi > wj
+	})
 }
 
 func cut(s string, n int) string {

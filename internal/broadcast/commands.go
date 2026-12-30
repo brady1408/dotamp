@@ -138,5 +138,5 @@ func (b *Broadcaster) play(ctx context.Context, c command) reply {
 
 // complete answers /play autocomplete.
 func (b *Broadcaster) complete(ctx context.Context, q string) []discord.AutocompleteChoice {
-	return b.req.Complete(ctx, q)
+	return b.req.Complete(ctx, q, nil)
 }

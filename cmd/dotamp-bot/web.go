@@ -91,8 +91,8 @@ func (l webLanes) Mine(user string) []weblisten.Song {
 	return webSongs(l.r.Controller().Mine(user))
 }
 
-func (l webLanes) Search(ctx context.Context, q string) []weblisten.Choice {
-	return webChoices(l.req.Complete(ctx, q))
+func (l webLanes) Search(ctx context.Context, user, q string) []weblisten.Choice {
+	return webChoices(l.req.Complete(ctx, q, l.r.Asks(user)))
 }
 
 func (l webLanes) Add(ctx context.Context, user, value string) (string, error) {

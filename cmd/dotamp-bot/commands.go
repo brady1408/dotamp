@@ -274,7 +274,7 @@ func (b *houseBot) onAutocomplete(e *events.AutocompleteInteractionCreate) {
 		if cmd == "remove" {
 			choices = removeChoices(r, user.ID.String(), dj, q)
 		} else {
-			choices = b.req.Complete(context.Background(), q)
+			choices = b.req.Complete(context.Background(), q, r.Asks(user.ID.String()))
 		}
 		if err := e.AutocompleteResult(choices); err != nil {
 			b.log.Warn("autocomplete", "err", err)

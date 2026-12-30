@@ -7,6 +7,7 @@ import (
 
 	"github.com/disgoorg/disgo/discord"
 
+	"github.com/brady1408/dotamp/internal/history"
 	"github.com/brady1408/dotamp/internal/library"
 )
 
@@ -38,7 +39,7 @@ func core() *Core { return New(func() library.Library { return lib{} }) }
 
 func TestResolveKinds(t *testing.T) {
 	c := core()
-	c.Complete(context.Background(), "")
+	c.Complete(context.Background(), "", nil)
 	cases := []struct {
 		what, label, refusal string
 		n                    int
@@ -71,7 +72,7 @@ func TestResolveRefusesAPoorTypedMatch(t *testing.T) {
 func TestCompleteLabelsTellVersionsApart(t *testing.T) {
 	c := New(func() library.Library { return versions{} })
 	var names []string
-	for _, ch := range c.Complete(context.Background(), "beach") {
+	for _, ch := range c.Complete(context.Background(), "beach", nil) {
 		names = append(names, ch.(discord.AutocompleteChoiceString).Name)
 	}
 	want := []string{
@@ -92,3 +93,48 @@ func (versions) Search(context.Context, string) (library.SearchResult, error) {
 	}}, nil
 }
 func (versions) Playlists(context.Context) ([]library.Playlist, error) { return nil, nil }
+
+type five struct{ library.Library }
+
+func (five) Search(context.Context, string) (library.SearchResult, error) {
+	var ts []library.Track
+	for _, id := range []string{"1", "2", "3", "4", "5"} {
+		ts = append(ts, library.Track{ID: "s:" + id, Title: "Song " + id, Artist: "Band"})
+	}
+	return library.SearchResult{Tracks: ts, Albums: []library.Album{{ID: "s:9", Title: "Album", Artist: "Band"}}}, nil
+}
+func (five) Playlists(context.Context) ([]library.Playlist, error) { return nil, nil }
+
+func TestCompletePutsAskedTracksFirst(t *testing.T) {
+	c := New(func() library.Library { return five{} })
+	asks := map[string]history.Ask{
+		"s:2": {Others: 3},          // others asked a lot
+		"s:4": {Mine: 1},            // mine once: still ahead of everyone else's
+		"s:5": {Mine: 2, Others: 1}, // mine twice
+		"s:3": {Others: 5},          // others asked the most
+	}
+	var names []string
+	for _, ch := range c.Complete(context.Background(), "song", asks) {
+		names = append(names, ch.(discord.AutocompleteChoiceString).Name)
+	}
+	want := []string{
+		"★ Song 5 · Band", "★ Song 4 · Band", // mine, most asked first
+		"★ Song 3 · Band", "★ Song 2 · Band", // everyone else's
+		"♪ Song 1 · Band", // never asked: the library's order
+		"◎ Album · Band",
+	}
+	if strings.Join(names, " | ") != strings.Join(want, " | ") {
+		t.Fatalf("names = %q", names)
+	}
+	if ts, label, refusal := c.Resolve(context.Background(), "t:s:5"); len(ts) != 1 || label != "Song 5 · Band" || refusal != "" {
+		t.Fatalf("resolve = %d %q %q", len(ts), label, refusal)
+	}
+}
+
+func TestCompleteWithoutAsksKeepsTheLibraryOrder(t *testing.T) {
+	c := New(func() library.Library { return five{} })
+	chs := c.Complete(context.Background(), "song", nil)
+	if n := chs[0].(discord.AutocompleteChoiceString).Name; n != "♪ Song 1 · Band" {
+		t.Fatalf("first = %q", n)
+	}
+}

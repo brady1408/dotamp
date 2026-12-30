@@ -421,6 +421,15 @@ func favourite(es []history.Entry, now time.Time, rng *rand.Rand) *library.Track
 	return &t
 }
 
+// Asks is how much this room's people requested each track before, split
+// for a search by user.
+func (r *Room) Asks(user string) map[string]history.Ask {
+	r.mu.Lock()
+	recent := append([]history.Entry(nil), r.recent...)
+	r.mu.Unlock()
+	return history.Asks(recent, user, r.cfg.Deps.Now())
+}
+
 // ended logs a finished track while joined.
 func (r *Room) ended(t library.Track, played time.Duration, by, name string) {
 	r.mu.Lock()

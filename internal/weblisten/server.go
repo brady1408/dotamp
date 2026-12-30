@@ -47,7 +47,7 @@ type Choice struct {
 // song. Errors are sentences for the page.
 type Lanes interface {
 	Mine(user string) []Song
-	Search(ctx context.Context, q string) []Choice
+	Search(ctx context.Context, user, q string) []Choice
 	Add(ctx context.Context, user, value string) (string, error)
 	Remove(ctx context.Context, user string, k int, id string) error
 	Top(ctx context.Context, user string, k int, id string) error
@@ -155,7 +155,8 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 }
 
 func (s *server) search(w http.ResponseWriter, r *http.Request) {
-	if !s.valid(w, r) {
+	user, ok := s.user(w, r)
+	if !ok {
 		return
 	}
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
@@ -163,7 +164,7 @@ func (s *server) search(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, []Choice{})
 		return
 	}
-	cs := s.lanes.Search(r.Context(), q)
+	cs := s.lanes.Search(r.Context(), user, q)
 	if cs == nil {
 		cs = []Choice{}
 	}

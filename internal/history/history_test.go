@@ -87,3 +87,31 @@ func TestRadioPlaysWeighHalf(t *testing.T) {
 		t.Fatalf("scores = %+v", s)
 	}
 }
+
+func TestAsksSplitsMineFromOthersAndCountsOnlyRealRequests(t *testing.T) {
+	now := time.Date(2026, 12, 29, 3, 0, 0, 0, time.UTC)
+	ask := func(id, by string, at time.Time, played float64) Entry {
+		e := entry(id, at, played, 200, by)
+		e.By = by
+		return e
+	}
+	es := []Entry{
+		ask("a", "u1", now.Add(-time.Hour), 200),      // mine, fresh
+		ask("a", "u2", now.Add(-time.Hour), 200),      // someone else's, same song
+		ask("b", "u2", now.Add(-7*24*time.Hour), 200), // a week old
+		ask("b", "u2", now.Add(-time.Hour), 200),      // asked again
+		ask("c", "radio", now.Add(-time.Hour), 200),   // the radio's pick
+		ask("d", "", now.Add(-time.Hour), 200),        // the DJ's own row
+		ask("e", "u1", now.Add(-time.Hour), 20),       // skipped before half
+	}
+	got := Asks(es, "u1", now)
+	if len(got) != 2 {
+		t.Fatalf("tracks = %+v", got)
+	}
+	if a := got["s:a"]; a.Mine < 0.99 || a.Mine > 1 || a.Others < 0.99 || a.Others > 1 {
+		t.Fatalf("a = %+v", a)
+	}
+	if b := got["s:b"]; b.Mine != 0 || b.Others < 1.89 || b.Others > 1.91 {
+		t.Fatalf("b = %+v", b)
+	}
+}
